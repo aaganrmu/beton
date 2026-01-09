@@ -1,14 +1,22 @@
 import board
 import digitalio
-import time
+import pwmio
 from ledz.ledz import Ledz
 
 
+from pattern.light import Light
+from pattern.kitt import Kitt
+from pattern.white import White
+
 # setup pixel array
-pin = board.GP29 # Final value I guess
-rows = 1
-columns = 64
-leds = Ledz(rows,columns,pin,brightness=1)
+ledzpin = board.GP29
+rows = 2
+columns = 32
+ledz = Ledz(rows, columns, ledzpin, brightness=1)
+
+# setup white channel
+white_pin = board.GP28
+white = pwmio.PWMOut(white_pin)
 
 # setup controller
 control_pins= [board.GP0, board.GP1, board.GP2, board.GP3, board.GP4, board.GP5, board.GP6, board.GP7]
@@ -17,20 +25,27 @@ for controll in controlls:
     controll.direction = digitalio.Direction.INPUT
     controll.pull = digitalio.Pull.UP
 
-colour_curve = (255,191,127)
-
-old_value = 0
 # Main loop
-while True:
-    time.sleep(0.1)
-    value = 0
-    for controll in controlls:
-        value |= (not controll.value) << controlls.index(controll)
-    if value == old_value:
-        continue
-    old_value = value
-    colour = tuple(int(value * channel/255) for channel in colour_curve)
-    print(colour)
 
-    leds.fill(colour)
-    leds.show()
+patterns = [White, Light, Kitt]
+index = 0
+old_index = -1
+
+while True:
+    index = 0
+    for i, controll in enumerate(controlls[0:4]):
+        if (not controll.value):
+            index += 2**i
+    index = index % len(patterns)   
+    if index != old_index:
+        print(f'Changing pattern from {old_index} to {index}')
+        old_index = index    
+        pattern = patterns[index](ledz, white)
+
+    intensity = 0
+    for i, controll in enumerate(controlls[4:8]):
+        if (not controll.value):
+            intensity += 2**i
+    intensity = intensity/15
+    
+    pattern.render(intensity)
